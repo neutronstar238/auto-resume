@@ -12,6 +12,7 @@ pub fn compile_resume_pdf(
     draft: ResumeDraft,
     template: String,
     target_role: String,
+    language: String,
 ) -> Result<ResumeVersion> {
     let version_id = format!("ver-{}", Utc::now().timestamp_millis());
     let version_dir = app
@@ -38,7 +39,7 @@ pub fn compile_resume_pdf(
         .collect::<Vec<_>>();
 
     fs::write(&resume_json_path, serde_json::to_string_pretty(&draft)?)?;
-    fs::write(&tex_path, render_latex(&profile, &draft, &template))?;
+    fs::write(&tex_path, render_latex(&profile, &draft, &template, &language))?;
 
     let compile_result = run_latex_engine(&version_dir, &tex_path, &compile_log_path);
     let (status, final_pdf_path) = if compile_result.is_ok() && pdf_path.exists() {
@@ -140,7 +141,7 @@ fn run_latex_engine(version_dir: &PathBuf, tex_path: &PathBuf, log_path: &PathBu
     anyhow::bail!("no LaTeX compiler succeeded")
 }
 
-fn render_latex(profile: &Profile, draft: &ResumeDraft, template: &str) -> String {
+fn render_latex(profile: &Profile, draft: &ResumeDraft, template: &str, language: &str) -> String {
     let accent = match template {
         "modern-teal" => "0B6F6A",
         "research" => "2F5597",
@@ -183,6 +184,12 @@ fn render_latex(profile: &Profile, draft: &ResumeDraft, template: &str) -> Strin
         .collect::<Vec<_>>()
         .join(" \\enspace\\textbar\\enspace ");
 
+    let profile_label = if language == "chinese" {
+        "简介"
+    } else {
+        "PROFILE"
+    };
+
     format!(
         r#"\documentclass[10pt,letterpaper]{{article}}
 \usepackage[margin=0.52in]{{geometry}}
@@ -219,7 +226,7 @@ fn render_latex(profile: &Profile, draft: &ResumeDraft, template: &str) -> Strin
 
 \vspace{{7pt}}
 \noindent\begin{{tabular}}{{@{{}}p{{0.12\textwidth}}@{{\hspace{{8pt}}}}p{{0.82\textwidth}}@{{}}}}
-{{\scriptsize\bfseries\color{{accent}}PROFILE}} & {{\fontsize{{9.3pt}}{{11.1pt}}\selectfont {summary}}}
+{{\scriptsize\bfseries\color{{accent}}{profile_label}}} & {{\fontsize{{9.3pt}}{{11.1pt}}\selectfont {summary}}}
 \end{{tabular}}
 \vspace{{2pt}}
 
@@ -230,6 +237,7 @@ fn render_latex(profile: &Profile, draft: &ResumeDraft, template: &str) -> Strin
         name = escape_latex(&profile.name),
         headline = escape_latex(&profile.headline),
         contact = contact,
+        profile_label = profile_label,
         summary = escape_latex(&draft.summary),
         sections = sections
     )

@@ -21,16 +21,35 @@ export function parseMarkdownNote(raw: string): ParsedMarkdown {
 
 export function parseSimpleYaml(raw: string): Record<string, unknown> {
   const result: Record<string, unknown> = {};
+  let currentListKey: string | undefined;
 
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
+
+    if (currentListKey && trimmed.startsWith("- ")) {
+      const current = result[currentListKey];
+      if (Array.isArray(current)) {
+        current.push(stripQuotes(trimmed.slice(2).trim()));
+      }
+      continue;
+    }
+
     const separator = trimmed.indexOf(":");
-    if (separator === -1) continue;
+    if (separator === -1) {
+      currentListKey = undefined;
+      continue;
+    }
 
     const key = trimmed.slice(0, separator).trim();
     const value = trimmed.slice(separator + 1).trim();
-    result[key] = parseYamlValue(value);
+    if (!value) {
+      result[key] = [];
+      currentListKey = key;
+    } else {
+      result[key] = parseYamlValue(value);
+      currentListKey = undefined;
+    }
   }
 
   return result;

@@ -74,6 +74,7 @@ export async function compilePdf(args: {
   draft: ResumeDraft;
   template: string;
   targetRole: string;
+  language: ResumeConstraints["language"];
 }): Promise<ResumeVersion> {
   if (hasTauri()) return invoke<ResumeVersion>("compile_pdf", args);
   return {

@@ -23,6 +23,7 @@ import {
   Sparkles,
   UserRound
 } from "lucide-react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useEffect, useMemo, useState } from "react";
 import type {
   AiPayloadPreview,
@@ -61,8 +62,13 @@ const navItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }>
 const defaultConstraints: ResumeConstraints = {
   max_pages: 1,
   tone: "impact",
-  language: "english",
+  language: "chinese",
   template: "ats-classic"
+};
+
+const languageLabels: Record<ResumeConstraints["language"], string> = {
+  chinese: "中文",
+  english: "English"
 };
 
 function App() {
@@ -72,16 +78,16 @@ function App() {
   const [profile, setProfile] = useState<Profile>(sampleProfile);
   const [experiences, setExperiences] = useState<ExperienceItem[]>(sampleExperience);
   const [versions, setVersions] = useState<ResumeVersion[]>(sampleVersions);
-  const [targetRole, setTargetRole] = useState("AI Product Engineer");
+  const [targetRole, setTargetRole] = useState("AI 产品工程师");
   const [jobDescription, setJobDescription] = useState(
-    "Build privacy-aware AI tooling, design product workflows, and ship local-first desktop applications."
+    "构建重视隐私的 AI 工具，设计产品工作流，并交付本地优先的桌面应用。"
   );
   const [constraints, setConstraints] = useState<ResumeConstraints>(defaultConstraints);
   const [payload, setPayload] = useState<AiPayloadPreview | null>(null);
   const [draft, setDraft] = useState<ResumeDraft | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
-  const [status, setStatus] = useState("Ready. Cloud AI cannot run until the payload preview is confirmed.");
+  const [status, setStatus] = useState("已就绪。请先预览并确认 payload，再调用云端 AI。");
   const [isBusy, setIsBusy] = useState(false);
 
   useEffect(() => {
@@ -96,8 +102,8 @@ function App() {
   const graph = useMemo(() => buildVaultGraph(experiences), [experiences]);
   const latexPreview = useMemo(() => {
     if (!draft) return "";
-    return renderResumeLatex({ profile, draft, template: constraints.template });
-  }, [constraints.template, draft, profile]);
+    return renderResumeLatex({ profile, draft, template: constraints.template, language: constraints.language });
+  }, [constraints.language, constraints.template, draft, profile]);
   const estimatedLines = draft ? estimateResumeLines(draft) : 0;
 
   async function runWithStatus<T>(message: string, action: () => Promise<T>) {
@@ -150,7 +156,7 @@ function App() {
     setPayload(preview);
     setDraft(null);
     setConfirmed(false);
-    setStatus(`Payload ready: ${summarizePayload(preview)}.`);
+    setStatus(`Payload ready: ${summarizePayload(preview)}，语言：${languageLabels[preview.constraints.language]}。`);
   }
 
   async function handleGenerateDraft() {
@@ -171,7 +177,7 @@ function App() {
       return;
     }
     const version = await runWithStatus("Rendering controlled LaTeX and compiling PDF...", () =>
-      compilePdf({ profile, draft, template: constraints.template, targetRole })
+      compilePdf({ profile, draft, template: constraints.template, targetRole, language: constraints.language })
     );
     setVersions((current) => [version, ...current.filter((item) => item.id !== version.id)]);
     setStatus(
@@ -242,8 +248,8 @@ function App() {
             <p>{status}</p>
           </div>
           <div className="top-actions">
-            <StatusPill icon={Database} text="%APPDATA%\\AutoResume" />
-            <StatusPill icon={Lock} text="Confirm before cloud send" />
+          <StatusPill icon={Database} text="%APPDATA%\\AutoResume" />
+          <StatusPill icon={Lock} text={`Output: ${languageLabels[constraints.language]}`} />
           </div>
         </header>
 
@@ -277,6 +283,7 @@ function App() {
             draft={draft}
             latexPreview={latexPreview}
             estimatedLines={estimatedLines}
+            languageLabel={languageLabels[constraints.language]}
             confirmed={confirmed}
             setConfirmed={setConfirmed}
             isBusy={isBusy}
@@ -292,6 +299,7 @@ function App() {
         {activeView === "settings" && (
           <SettingsView
             template={constraints.template}
+            language={constraints.language}
             setConstraints={setConstraints}
             apiKeyDraft={apiKeyDraft}
             setApiKeyDraft={setApiKeyDraft}
@@ -510,6 +518,7 @@ function StudioView({
   draft,
   latexPreview,
   estimatedLines,
+  languageLabel,
   confirmed,
   setConfirmed,
   isBusy,
@@ -532,6 +541,7 @@ function StudioView({
   draft: ResumeDraft | null;
   latexPreview: string;
   estimatedLines: number;
+  languageLabel: string;
   confirmed: boolean;
   setConfirmed: (value: boolean) => void;
   isBusy: boolean;
@@ -580,10 +590,18 @@ function StudioView({
             <span>Job description</span>
             <textarea value={jobDescription} onChange={(event) => setJobDescription(event.target.value)} rows={5} />
           </label>
-          <TemplatePicker
-            value={constraints.template}
-            onChange={(template) => setConstraints({ ...constraints, template })}
-          />
+          <SettingGroup label="Output language">
+            <LanguagePicker
+              value={constraints.language}
+              onChange={(language) => setConstraints({ ...constraints, language })}
+            />
+          </SettingGroup>
+          <SettingGroup label="Resume template">
+            <TemplatePicker
+              value={constraints.template}
+              onChange={(template) => setConstraints({ ...constraints, template })}
+            />
+          </SettingGroup>
         </div>
 
         <div className="panel experience-panel">
@@ -627,9 +645,9 @@ function StudioView({
               <Eye size={17} />
               Preview payload
             </button>
-            <button className="secondary-button" onClick={onGenerateDraft} type="button" disabled={isBusy || !payload}>
+            <button className="secondary-button" onClick={onGenerateDraft} type="button" disabled={isBusy || !payload || !confirmed}>
               <Send size={17} />
-              Generate draft
+              {payload && !confirmed ? "Confirm first" : "Generate draft"}
             </button>
           </div>
 
@@ -637,6 +655,7 @@ function StudioView({
             <div className="payload-box">
               <Metric label="Outbound items" value={payload.selected_experience.length.toString()} />
               <Metric label="Private blocked" value={payload.excluded_private_count.toString()} />
+              <Metric label="Language" value={languageLabel} />
               <Metric label="Template" value={payload.constraints.template} />
               <pre>{JSON.stringify(payload, null, 2)}</pre>
               <label className="confirm-row">
@@ -679,7 +698,7 @@ function StudioView({
             </div>
             <Download size={20} />
           </div>
-          <ResumePreview profile={profile} draft={draft} template={constraints.template} />
+          <ResumePreview profile={profile} draft={draft} template={constraints.template} language={constraints.language} />
           <button
             className={draft ? "primary-button full-width" : "secondary-button full-width locked-button"}
             onClick={onCompilePdf}
@@ -742,14 +761,53 @@ function TemplatePicker({
   );
 }
 
+function LanguagePicker({
+  value,
+  onChange
+}: {
+  value: ResumeConstraints["language"];
+  onChange: (value: ResumeConstraints["language"]) => void;
+}) {
+  const languages: Array<{ id: ResumeConstraints["language"]; label: string }> = [
+    { id: "chinese", label: "中文" },
+    { id: "english", label: "English" }
+  ];
+
+  return (
+    <div className="segmented two-up" role="radiogroup" aria-label="Output language">
+      {languages.map((language) => (
+        <button
+          key={language.id}
+          className={value === language.id ? "selected" : ""}
+          onClick={() => onChange(language.id)}
+          type="button"
+        >
+          {language.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SettingGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="setting-group">
+      <span>{label}</span>
+      {children}
+    </div>
+  );
+}
+
 function ResumePreview({
   profile,
   draft,
-  template
+  template,
+  language
 }: {
   profile: Profile;
   draft: ResumeDraft | null;
   template: ResumeTemplateId;
+  language: ResumeConstraints["language"];
 }) {
   const contactItems = [profile.email, profile.phone, profile.location].filter(Boolean);
   const profileSummary = draft?.summary || profile.summary;
@@ -775,7 +833,7 @@ function ResumePreview({
       </header>
 
       <div className="resume-summary-block">
-        <span>Profile</span>
+        <span>{language === "chinese" ? "简介" : "Profile"}</span>
         <p>{profileSummary}</p>
       </div>
 
@@ -839,6 +897,7 @@ function HistoryView({ versions }: { versions: ResumeVersion[] }) {
 
 function SettingsView({
   template,
+  language,
   setConstraints,
   apiKeyDraft,
   setApiKeyDraft,
@@ -846,7 +905,8 @@ function SettingsView({
   isBusy
 }: {
   template: ResumeTemplateId;
-  setConstraints: (updater: ResumeConstraints | ((value: ResumeConstraints) => ResumeConstraints)) => void;
+  language: ResumeConstraints["language"];
+  setConstraints: Dispatch<SetStateAction<ResumeConstraints>>;
   apiKeyDraft: string;
   setApiKeyDraft: (value: string) => void;
   onSaveApiKey: () => void;
@@ -892,16 +952,18 @@ function SettingsView({
           </div>
           <FileText size={20} />
         </div>
-        <TemplatePicker
-          value={template}
-          onChange={(nextTemplate) =>
-            setConstraints((current) =>
-              typeof current === "function"
-                ? current
-                : { ...current, template: nextTemplate }
-            )
-          }
-        />
+        <SettingGroup label="Output language">
+          <LanguagePicker
+            value={language}
+            onChange={(nextLanguage) => setConstraints((current) => ({ ...current, language: nextLanguage }))}
+          />
+        </SettingGroup>
+        <SettingGroup label="Resume template">
+          <TemplatePicker
+            value={template}
+            onChange={(nextTemplate) => setConstraints((current) => ({ ...current, template: nextTemplate }))}
+          />
+        </SettingGroup>
       </div>
     </section>
   );
