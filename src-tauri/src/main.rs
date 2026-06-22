@@ -119,8 +119,9 @@ fn compile_pdf(
     draft: ResumeDraft,
     template: String,
     target_role: String,
+    language: String,
 ) -> AppResult<ResumeVersion> {
-    let mut version = compile_resume_pdf(&app, profile, draft, template, target_role)
+    let mut version = compile_resume_pdf(&app, profile, draft, template, target_role, language)
         .map_err(AppError::Anyhow)?;
     save_resume_version(&app, &version).map_err(AppError::Anyhow)?;
     if version.status == "failed" && version.pdf_path.is_none() {

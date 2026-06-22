@@ -18,6 +18,7 @@ export function renderResumeLatex(args: {
   profile: Profile;
   draft: ResumeDraft;
   template: ResumeTemplateId;
+  language?: "english" | "chinese";
 }) {
   const accent = args.template === "modern-teal" ? "0B6F6A" : args.template === "research" ? "2F5597" : "111111";
   const sections = args.draft.sections
@@ -74,7 +75,7 @@ export function renderResumeLatex(args: {
 
 \vspace{7pt}
 \noindent\begin{tabular}{@{}p{0.12\textwidth}@{\hspace{8pt}}p{0.82\textwidth}@{}}
-{\scriptsize\bfseries\color{accent}PROFILE} & {\fontsize{9.3pt}{11.1pt}\selectfont ${escapeLatex(args.draft.summary)}}
+{\scriptsize\bfseries\color{accent}${args.language === "chinese" ? "简介" : "PROFILE"}} & {\fontsize{9.3pt}{11.1pt}\selectfont ${escapeLatex(args.draft.summary)}}
 \end{tabular}
 \vspace{2pt}
 

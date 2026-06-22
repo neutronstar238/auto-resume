@@ -179,23 +179,57 @@ fn parse_markdown(raw: &str) -> (HashMap<String, String>, String) {
 
 fn parse_yaml(raw: &str) -> HashMap<String, String> {
     let mut fields = HashMap::new();
+    let mut current_list_key: Option<String> = None;
     for line in raw.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
+
+        if let Some(key) = &current_list_key {
+            if let Some(item) = trimmed.strip_prefix("- ") {
+                let cleaned = clean_yaml_scalar(item);
+                fields
+                    .entry(key.clone())
+                    .and_modify(|value| append_inline_list_item(value, &cleaned));
+                continue;
+            }
+        }
+
         if let Some((key, value)) = trimmed.split_once(':') {
-            fields.insert(
-                key.trim().to_string(),
-                value
-                    .trim()
-                    .trim_matches('"')
-                    .trim_matches('\'')
-                    .to_string(),
-            );
+            let key = key.trim().to_string();
+            let value = clean_yaml_scalar(value);
+            if value.is_empty() {
+                fields.insert(key.clone(), "[]".to_string());
+                current_list_key = Some(key);
+            } else {
+                fields.insert(key, value);
+                current_list_key = None;
+            }
+        } else {
+            current_list_key = None;
         }
     }
     fields
+}
+
+fn clean_yaml_scalar(value: &str) -> String {
+    value
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'')
+        .to_string()
+}
+
+fn append_inline_list_item(value: &mut String, item: &str) {
+    if value == "[]" {
+        *value = format!("[{}]", item);
+    } else if value.starts_with('[') && value.ends_with(']') {
+        value.pop();
+        value.push_str(", ");
+        value.push_str(item);
+        value.push(']');
+    }
 }
 
 fn string_field(fields: &HashMap<String, String>, key: &str) -> Option<String> {

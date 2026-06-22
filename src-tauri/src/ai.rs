@@ -121,7 +121,7 @@ async fn request_cloud_draft(
         })
         .collect::<Vec<_>>();
 
-    let system = "You are a resume editor. Return only valid JSON matching this TypeScript shape: { summary: string, sections: Array<{ id: string, title: string, bullets: Array<{ text: string, source_item_id: string, confidence: 'high'|'medium'|'low' }> }>, omitted_experience: string[], risk_notes: string[] }. Keep the resume one page, ATS friendly, concise, evidence-based, and do not invent facts.";
+    let system = "You are a resume editor. Return only valid JSON matching this TypeScript shape: { summary: string, sections: Array<{ id: string, title: string, bullets: Array<{ text: string, source_item_id: string, confidence: 'high'|'medium'|'low' }> }>, omitted_experience: string[], risk_notes: string[] }. Keep the resume one page, ATS friendly, concise, evidence-based, and do not invent facts. Write the resume in the language requested by constraints.language.";
     let user = json!({
         "target_role": preview.target_role,
         "job_description": preview.job_description,
@@ -170,24 +170,40 @@ async fn request_cloud_draft(
 }
 
 fn local_draft(preview: AiPayloadPreview) -> ResumeDraft {
+    let is_chinese = preview.constraints.language == "chinese";
     let mut projects = Vec::new();
     let mut experience = Vec::new();
     let mut education = Vec::new();
 
     for item in preview.selected_experience {
-        let text = format!(
-            "{}{}: {}{}",
-            item.title,
-            item.org
-                .as_ref()
-                .map(|org| format!(" at {}", org))
-                .unwrap_or_default(),
-            item.metrics
-                .first()
-                .map(|metric| format!("{}; ", metric))
-                .unwrap_or_default(),
-            first_sentence(&item.body)
-        );
+        let metric = item
+            .metrics
+            .first()
+            .map(|metric| format!("{}; ", metric))
+            .unwrap_or_default();
+        let text = if is_chinese {
+            format!(
+                "{}{}：{}{}",
+                item.title,
+                item.org
+                    .as_ref()
+                    .map(|org| format!("，{}", org))
+                    .unwrap_or_default(),
+                metric,
+                first_sentence(&item.body)
+            )
+        } else {
+            format!(
+                "{}{}: {}{}",
+                item.title,
+                item.org
+                    .as_ref()
+                    .map(|org| format!(" at {}", org))
+                    .unwrap_or_default(),
+                metric,
+                first_sentence(&item.body)
+            )
+        };
         let bullet = ResumeBullet {
             text,
             source_item_id: item.id,
@@ -207,24 +223,47 @@ fn local_draft(preview: AiPayloadPreview) -> ResumeDraft {
 
     let mut sections = Vec::new();
     if !experience.is_empty() {
-        sections.push(section("experience", "Experience", experience));
+        sections.push(section(
+            "experience",
+            if is_chinese { "工作经历" } else { "Experience" },
+            experience,
+        ));
     }
     if !projects.is_empty() {
-        sections.push(section("projects", "Projects", projects));
+        sections.push(section(
+            "projects",
+            if is_chinese { "项目经历" } else { "Projects" },
+            projects,
+        ));
     }
     if !education.is_empty() {
-        sections.push(section("education", "Education", education));
+        sections.push(section(
+            "education",
+            if is_chinese { "教育经历" } else { "Education" },
+            education,
+        ));
     }
 
     ResumeDraft {
-        summary: format!(
-            "{}. Tailored for {} using confirmed local Obsidian evidence.",
-            preview.profile.headline, preview.target_role
-        ),
+        summary: if is_chinese {
+            format!(
+                "{}。面向{}，基于已确认的本地 Obsidian 证据生成。",
+                preview.profile.headline, preview.target_role
+            )
+        } else {
+            format!(
+                "{}. Tailored for {} using confirmed local Obsidian evidence.",
+                preview.profile.headline, preview.target_role
+            )
+        },
         sections,
         omitted_experience: preview.redactions.clone(),
         risk_notes: if preview.excluded_private_count > 0 {
-            vec!["Private notes were excluded before AI generation.".to_string()]
+            vec![if is_chinese {
+                "私密笔记已在 AI 生成前排除。".to_string()
+            } else {
+                "Private notes were excluded before AI generation.".to_string()
+            }]
         } else {
             Vec::new()
         },

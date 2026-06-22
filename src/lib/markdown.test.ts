@@ -33,4 +33,28 @@ describe("markdown parser", () => {
     expect(item.include).toBe(true);
     expect(item.technologies).toEqual(["Tauri", "React"]);
   });
+
+  it("supports Obsidian-style block lists in frontmatter", () => {
+    const item = noteToExperience(
+      "Resume/Projects/block-list.md",
+      `---
+id: block-list
+type: project
+title: Block List Project
+tags:
+  - AI
+  - Obsidian
+metrics:
+  - Cut drafting time by 70%
+technologies:
+  - Tauri
+  - React
+---
+Built from frontmatter block lists.`
+    );
+
+    expect(item.tags).toEqual(["AI", "Obsidian"]);
+    expect(item.metrics).toEqual(["Cut drafting time by 70%"]);
+    expect(item.technologies).toEqual(["Tauri", "React"]);
+  });
 });
